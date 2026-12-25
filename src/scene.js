@@ -110,7 +110,7 @@ function snowfall(lite) {
 }
 
 export function createWorld(element, options) {
-  const { lite, config, hand, audio, onStatus, onGalleryAutoEnd }=options
+  const { lite, config, hand, audio, onStatus, onGalleryAutoEnd, onGiftClick }=options
   const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const renderer=new T.WebGLRenderer({alpha:false,antialias:lite,powerPreference:'high-performance', preserveDrawingBuffer:false})
   renderer.autoClear=false
@@ -165,7 +165,9 @@ export function createWorld(element, options) {
   }
   let mode='tree', forcedBurst=false, frameId=0, prev=null, time=0, spread=0, floating=0, level=0, pixels=1, burstWidth=1, status='', disposed=false
   const mouse={x:0,y:0,active:false,pinch:false}
-  let activePointer=null
+  const giftRay=new T.Raycaster()
+  const giftHits=[]
+  let activePointer=null, pointerStart=null, pointerStartedOnPhoto=false
   const surface=renderer.domElement
   function coordinates(event) {
     const rect=surface.getBoundingClientRect()
@@ -174,24 +176,41 @@ export function createWorld(element, options) {
     mouse.y=1-(event.clientY-rect.top)/rect.height*2
     mouse.active=event.clientX>=rect.left && event.clientX<=rect.right && event.clientY>=rect.top && event.clientY<=rect.bottom
   }
+  function giftAt(x,y) {
+    tree.root.updateWorldMatrix(true,true)
+    giftRay.setFromCamera(new T.Vector2(x,y),camera)
+    giftHits.length=0
+    giftRay.intersectObjects(tree.giftTargets,false,giftHits)
+    return giftHits.length>0
+  }
   const down=event=>{
     if(event.button!==0 || activePointer!==null)return
     activePointer=event.pointerId
+    pointerStart={x:event.clientX,y:event.clientY}
     coordinates(event)
     if(event.pointerType==='touch' && gallery.tap(camera,mouse.x,mouse.y)) {
+      pointerStartedOnPhoto=true
       mouse.active=false
       return
     }
+    pointerStartedOnPhoto=gallery.contains(camera,mouse.x,mouse.y)
     mouse.pinch=true
   }
   const up=event=>{
     if(event.pointerId!==activePointer)return
+    coordinates(event)
+    const moved=pointerStart?Math.hypot(event.clientX-pointerStart.x,event.clientY-pointerStart.y):Infinity
+    if(moved<8 && !pointerStartedOnPhoto) {
+      if(giftAt(mouse.x,mouse.y))onGiftClick?.()
+    }
     activePointer=null
+    pointerStart=null
+    pointerStartedOnPhoto=false
     mouse.pinch=false
     if(event.pointerType==='touch' || event.type==='pointercancel')mouse.active=false
   }
   const leave=()=>{ mouse.active=false }
-  const blur=()=>{ activePointer=null; mouse.active=false; mouse.pinch=false }
+  const blur=()=>{ activePointer=null;pointerStart=null;pointerStartedOnPhoto=false;mouse.active=false;mouse.pinch=false }
   surface.addEventListener('pointermove',coordinates)
   surface.addEventListener('pointerleave',leave)
   surface.addEventListener('pointerdown',down)
@@ -247,8 +266,10 @@ export function createWorld(element, options) {
     sky.uniforms.time.value=time
     field.ringMaterial.opacity=.18+Math.sin(time*.8)*.045
     const hovered=gallery.frame(camera,control,time,dt,tree.root.rotation.y)
+    const giftHovered=!hovered && mouse.active && !mouse.pinch && giftAt(mouse.x,mouse.y)
     const next=burst?'burst':hovered?'hover':'idle'
-    if(next!==status){status=next;onStatus(next);surface.style.cursor=burst?'grabbing':hovered?'pointer':'grab'}
+    if(next!==status){status=next;onStatus(next)}
+    surface.style.cursor=burst?'grabbing':hovered||giftHovered?'pointer':'grab'
     if(composer)composer.render(dt)
     else {worldPass.renderToScreen=true;worldPass.render(renderer,null,null)}
   }

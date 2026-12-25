@@ -432,6 +432,7 @@ export function makeGallery(reduce, renderer, onAutoEnd = () => {}) {
 
   return {
     root, update, frame, tap, setAuto,
+    contains: (camera, x, y) => Boolean(hitTest(camera, x, y)),
     next: () => stepAuto(1),
     previous: () => stepAuto(-1),
     stopAuto,

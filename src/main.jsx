@@ -412,6 +412,7 @@ function App() {
   const [autoMode, setAutoMode] = useState(false);
   const [gallerySession, setGallerySession] = useState(false);
   const [giftLetter, setGiftLetter] = useState(false);
+  const [giftNote, setGiftNote] = useState(false);
   const view = useRef(null),
     world = useRef(null),
     hand = useRef(emptyHand),
@@ -501,6 +502,7 @@ function App() {
             setGallerySession(false);
             setGiftLetter(true);
           },
+          onGiftClick: () => setGiftNote(true),
         });
         world.current.photos(latest.photos);
         world.current.setMode(latest.mode);
@@ -708,7 +710,9 @@ function App() {
                 title={burstMode ? "点击返回圣诞树" : "点击保持星光绽放"}
               >
                 <span className="status-dot" />
-                <span>{burstMode ? "绽放" : mode === "tree" ? "圣诞树" : "星光漂浮"}</span>
+                <span>
+                  {burstMode ? "绽放" : mode === "tree" ? "圣诞树" : "星光漂浮"}
+                </span>
                 {lite && <small>LITE</small>}
               </button>
               <button
@@ -729,7 +733,7 @@ function App() {
               <h1 lang="zh-CN">
                 圣诞快乐<em> 林海玲</em>
               </h1>
-              <p className="hero-wish">愿今夜的星光，落在你身旁。</p>
+              <p className="hero-wish">愿我化作星光，陪伴在你身旁。</p>
               <div className="hero-actions">
                 <Countdown />
               </div>
@@ -828,6 +832,36 @@ function App() {
                   <div className="gift-letter-sign">Merry Christmas</div>
                 </article>
               </div>
+            </section>
+          )}
+          {giftNote && (
+            <section
+              className="gift-note-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="礼物盒里的信"
+            >
+              <button
+                className="gift-note-backdrop"
+                aria-label="关闭礼物盒里的信"
+                onClick={() => setGiftNote(false)}
+              />
+              <article className="gift-note-card">
+                <button
+                  type="button"
+                  className="gift-letter-close"
+                  aria-label="关闭"
+                  onClick={() => setGiftNote(false)}
+                >
+                  <X size={18} />
+                </button>
+                <Gift size={28} aria-hidden="true" />
+                <p>
+                  礼物不在这里面
+                  <br />
+                  你个小呆呆
+                </p>
+              </article>
             </section>
           )}
           <footer className="footer">

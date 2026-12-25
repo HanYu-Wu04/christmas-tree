@@ -342,6 +342,8 @@ function decorations(lite) {
   const ribbonA=seedInstances(new T.BoxGeometry(1,1,1),ribbon,600)
   const ribbonB=seedInstances(new T.BoxGeometry(1,1,1),ribbon,600)
   const knots=seedInstances(new T.TorusGeometry(.26,.085,6,10),ribbon,1200)
+  const hitMaterial=new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false})
+  const hitBoxes=seedInstances(new T.BoxGeometry(1,1,1),hitMaterial,600)
   const ballRows=[], boxRows=[], ballMotion=[], boxMotion=[]
   for(let i=0;i<600;i++) {
     const k=.112+Math.pow(rng(),1.14)*.79, a=rng()*TAU
@@ -362,6 +364,8 @@ function decorations(lite) {
     place(packageWrap,i,bx,by,bz,size,tall,size,0,rot)
     place(ribbonA,i,bx,by,bz,size*.17,tall*1.017,size*1.014,0,rot)
     place(ribbonB,i,bx,by,bz,size*1.014,tall*1.019,size*.14,0,rot)
+    const hitWidth=Math.max(.34,size*1.45), hitHeight=Math.max(.34,tall*1.5)
+    place(hitBoxes,i,bx,by,bz,hitWidth,hitHeight,hitWidth,0,rot)
     for(let n=0;n<2;n++){
       const sgn=n?1:-1
       place(knots,i*2+n,bx+Math.cos(rot)*sgn*size*.13,by+tall*.57,
@@ -370,10 +374,10 @@ function decorations(lite) {
     boxRows.push(rng())
     boxMotion.push(ornamentMotion(new T.Vector3(bx,by,bz),burstRng,1.8))
   }
-  boxes.add(packageWrap,ribbonA,ribbonB,knots)
+  boxes.add(packageWrap,ribbonA,ribbonB,knots,hitBoxes)
   baubles.add(balls,caps,bands)
   const animateBalls=animateOrnaments([[balls],[caps],[bands]],ballMotion)
-  const animateBoxes=animateOrnaments([[packageWrap],[ribbonA],[ribbonB],[knots,2]],boxMotion)
+  const animateBoxes=animateOrnaments([[packageWrap],[ribbonA],[ribbonB],[knots,2],[hitBoxes]],boxMotion)
   function update(config) {
     const gold=color(config.bellColor), cranberry=color('#a22642'), ivory=color('#edf0d7'), glass=color('#387e84')
     const red=color(config.box1), green=color(config.box2), honey=color('#f6c979'), pearl=color('#e5eee0')
@@ -393,9 +397,10 @@ function decorations(lite) {
     bands.count=config.bells
     packageWrap.count=ribbonA.count=ribbonB.count=config.boxes
     knots.count=config.boxes*2
+    hitBoxes.count=config.boxes
     for(const mesh of [balls,packageWrap,ribbonA,ribbonB,knots]) if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
   }
-  return { boxes, baubles, update, frame(spread,width) {
+  return { boxes, baubles, giftTargets:[hitBoxes], update, frame(spread,width) {
     animateBalls(balls.count,spread,width)
     animateBoxes(packageWrap.count,spread,width)
   } }
@@ -430,7 +435,7 @@ export function makeTree(lite, config) {
   }
   update(config)
   return {
-    root:tree, update,
+    root:tree, giftTargets:jewelry.giftTargets, update,
     frame({time,dt,spread,burstWidth,floating,audio,pixels,reduce}) {
       if(!reduce && floating<.05) tree.rotation.y+=dt*.12
       body.visible=floating<.98
