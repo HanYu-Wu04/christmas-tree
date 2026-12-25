@@ -223,7 +223,7 @@ button svg{flex:none}
   .hand-preview{right:8px;bottom:max(88px,calc(env(safe-area-inset-bottom) + 72px))}
   .camera-feed{width:117px}
   .panel{width:min(420px,100vw)}
-  .intro-copy h1 em{display:block}
+  .intro-copy h1 em{display:block;margin-top:.14em}
   .intro-brand{left:13px}
   .intro-skip{right:13px}
   .gift-stage{height:96dvh}
