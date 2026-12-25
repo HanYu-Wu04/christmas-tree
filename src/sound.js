@@ -68,7 +68,18 @@ export function useSound(level) {
   const tracksRef = useRef(defaultTracks)
   const queueRef = useRef(null)
   if (!queueRef.current) {
-    queueRef.current = [defaultTracks[0], ...shuffle(defaultTracks.slice(1))]
+    const specialPerson = defaultTracks.find((track) => track.id === 'special-person')
+    const loveConfession = defaultTracks.find((track) => track.id === 'love-confession')
+    const remaining = defaultTracks.filter(
+      (track) => track !== specialPerson && track !== loveConfession,
+    )
+    queueRef.current = [
+      specialPerson,
+      loveConfession,
+      specialPerson,
+      loveConfession,
+      ...shuffle(remaining),
+    ].filter(Boolean)
   }
   const posRef = useRef(0)
   const errorStreakRef = useRef(0)
