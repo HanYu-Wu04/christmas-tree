@@ -395,6 +395,8 @@ function Help() {
 function App() {
   const [intro, setIntro] = useState(true);
   const [revealing, setRevealing] = useState(false);
+  const [uiReady, setUiReady] = useState(false);
+  const [cinemaDone, setCinemaDone] = useState(false);
   const [panel, setPanel] = useState(null);
   const [mode, setMode] = useState("tree");
   const [settings, setSettings] = useState(initialSettings);
@@ -416,6 +418,7 @@ function App() {
   const view = useRef(null),
     world = useRef(null),
     revealRequested = useRef(false),
+    skipRevealRequested = useRef(false),
     hand = useRef(emptyHand),
     audio = useRef(0),
     photoUrls = useRef(new Set()),
@@ -493,6 +496,8 @@ function App() {
           hand,
           audio,
           onStatus: setStatus,
+          onRevealSettled: () => setUiReady(true),
+          onRevealComplete: () => setCinemaDone(true),
           onGalleryAutoEnd: () => {
             setAutoMode(false);
             setGallerySession(false);
@@ -503,7 +508,10 @@ function App() {
         world.current.photos(latest.photos);
         world.current.setMode(latest.mode);
         world.current.setBurst(burstMode);
-        if (revealRequested.current) world.current.startReveal();
+        if (revealRequested.current) {
+          world.current.startReveal();
+          if (skipRevealRequested.current) world.current.skipReveal();
+        }
       })
       .catch((error) => {
         if (cancelled) return;
@@ -676,15 +684,28 @@ function App() {
     setGallerySession(false);
     world.current?.stopGallery();
   }
-  function beginReveal() {
+  function beginReveal(skip = false) {
     revealRequested.current = true;
+    skipRevealRequested.current = skip;
     setRevealing(true);
     world.current?.startReveal();
+    if (skip) {
+      setUiReady(true);
+      setCinemaDone(true);
+      world.current?.skipReveal();
+    }
+  }
+  function skipCinema() {
+    skipRevealRequested.current = true;
+    setUiReady(true);
+    setCinemaDone(true);
+    world.current?.skipReveal();
   }
   return (
     <div
       className="app"
       data-lite={lite}
+      data-ui-ready={uiReady}
       onPointerDownCapture={(event) => {
         if (!event.target.closest("[data-sound-toggle]")) sound.unlock();
       }}
@@ -700,6 +721,15 @@ function App() {
       {revealing && (
         <>
           <div className="scene-shade" aria-hidden="true" />
+          {!intro && !uiReady && !cinemaDone && (
+            <button
+              type="button"
+              className="cinema-skip"
+              onClick={skipCinema}
+            >
+              跳过镜头 <ChevronRight size={15} />
+            </button>
+          )}
           <header className="topbar">
             <div className="header-actions">
               <button

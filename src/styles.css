@@ -23,7 +23,19 @@ button svg{flex:none}
 .app{position:relative;isolation:isolate;width:100%;height:100dvh;min-height:100%;overflow:hidden;background:#071420}
 .world,.world canvas,.scene-shade{position:absolute;inset:0;width:100%;height:100%}
 .world canvas{display:block;touch-action:none;cursor:grab}
-.scene-shade{pointer-events:none;background:linear-gradient(90deg,rgba(4,13,23,.70),rgba(4,13,23,.44) 23%,transparent 47%),linear-gradient(0deg,rgba(3,11,20,.56),transparent 20%,transparent 89%,rgba(3,11,20,.34))}
+.scene-shade{pointer-events:none;background:linear-gradient(90deg,rgba(4,13,23,.70),rgba(4,13,23,.44) 23%,transparent 47%),linear-gradient(0deg,rgba(3,11,20,.56),transparent 20%,transparent 89%,rgba(3,11,20,.34));opacity:0;transition:opacity 1.3s ease}
+.app[data-ui-ready=true] .scene-shade{opacity:1}
+.topbar,.hero,.dock,.footer{opacity:0;transition:opacity 1.2s ease,transform 1.2s cubic-bezier(.16,.84,.28,1)}
+.hero{transform:translateY(14px)}
+.dock{transform:translate(10px,-50%)}
+.footer{transform:translateY(10px)}
+.app[data-ui-ready=true] .topbar,.app[data-ui-ready=true] .hero,.app[data-ui-ready=true] .footer{opacity:1;transform:none}
+.app[data-ui-ready=true] .dock{opacity:1;transform:translateY(-50%)}
+.app[data-ui-ready=false] .topbar,.app[data-ui-ready=false] .hero,.app[data-ui-ready=false] .dock,.app[data-ui-ready=false] .footer{pointer-events:none}
+.app[data-ui-ready=false] .topbar *,.app[data-ui-ready=false] .dock *,.app[data-ui-ready=false] .footer *{pointer-events:none}
+.cinema-skip{position:absolute;z-index:8;top:max(24px,env(safe-area-inset-top));right:max(28px,env(safe-area-inset-right));display:flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid #d6c8ac59;border-radius:100px;background:#0e2130a8;color:#fff0d9;font-size:11px;letter-spacing:.06em;backdrop-filter:blur(12px);transition:background .2s,border-color .2s,opacity .6s ease;animation:appear .7s ease both}
+.cinema-skip:hover{border-color:#f5cea0;background:#203846cc}
+.app[data-ui-ready=true] .cinema-skip{opacity:0;pointer-events:none}
 .app[data-lite=false] .scene-shade::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 56% 48%,transparent 48%,#030b163f 100%)}
 .topbar{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:flex-end;padding:max(23px,env(safe-area-inset-top)) max(34px,env(safe-area-inset-right)) 0 max(35px,env(safe-area-inset-left));pointer-events:none}
 .header-actions{display:flex;align-items:center;gap:11px}
@@ -147,9 +159,9 @@ button svg{flex:none}
 .camera-message.ready{color:#a8f7cb}
 .camera-toggle{display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#132634;color:#e8d8b7;font-size:11px}
 
-.intro{position:absolute;z-index:9;inset:0;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 48%,#19394a 0%,#102633 34%,#071522 67%,#030c15 94%);transition:opacity 1.3s ease,filter 1.3s ease}
+.intro{position:absolute;z-index:9;inset:0;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 48%,#19394a 0%,#102633 34%,#071522 67%,#030c15 94%);transition:opacity 1.05s cubic-bezier(.32,.04,.24,1),filter 1.05s ease,transform 1.05s cubic-bezier(.22,.6,.36,1)}
 .intro::before{content:"";position:absolute;inset:-18%;background:radial-gradient(ellipse at 67% 4%,#1a796a5c 0%,transparent 49%),radial-gradient(ellipse at 95% 51%,#4d25643f 0%,transparent 48%),radial-gradient(ellipse at 2% 22%,#425a804a,transparent 45%);filter:blur(26px);animation:polar-drift 12s ease-in-out infinite alternate;pointer-events:none}
-.intro-closing{opacity:0;filter:blur(7px);pointer-events:none}
+.intro-closing{opacity:0;filter:blur(5px);transform:scale(1.06);pointer-events:none}
 .intro canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .intro-skip{position:absolute;top:max(24px,env(safe-area-inset-top));display:flex;align-items:center;gap:8px;font-size:11px}
 .intro-skip{right:max(28px,env(safe-area-inset-right));padding:7px 8px;border:1px solid #d6c8ac61;border-radius:5px;background:#102332;color:#fff0d9}
@@ -189,7 +201,9 @@ button svg{flex:none}
   .countdown-unit{width:29px}
   .countdown-unit strong{font-size:18px}
   .countdown-unit>span{font-size:8px;line-height:1.2}
-  .dock{top:auto;bottom:max(42px,calc(env(safe-area-inset-bottom) + 31px));left:0;right:0;transform:none;justify-content:center;flex-direction:row;pointer-events:none;gap:5px}
+  .dock{top:auto;bottom:max(42px,calc(env(safe-area-inset-bottom) + 31px));left:0;right:0;transform:translateY(10px);justify-content:center;flex-direction:row;pointer-events:none;gap:5px}
+  .app[data-ui-ready=true] .dock{transform:none}
+  .app[data-ui-ready=true] .dock button{pointer-events:auto}
   .dock button{pointer-events:auto;flex-direction:row;width:auto;height:39px;padding:0 9px;gap:5px;border-radius:7px}
   .dock button svg{width:16px;height:16px}
   .dock button span{font-size:10px}
