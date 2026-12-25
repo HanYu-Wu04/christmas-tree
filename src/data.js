@@ -1,4 +1,4 @@
-import bundledImageNames from 'virtual:album-images'
+import bundledAlbum from 'virtual:album-images'
 
 const database = 'christmas-tree'
 const store = 'gallery'
@@ -21,11 +21,10 @@ export function photoStorage(action, value) {
 }
 
 export function defaultPhotos() {
-  const captions=localRead('ct_bundled_captions',{})
-  return bundledImageNames.map(name=>({
+  return bundledAlbum.files.map(name=>({
     id:'bundled-'+name,
     name,
-    caption:captions[name]||'',
+    caption:bundledAlbum.captions[name]||'',
     url:import.meta.env.BASE_URL+'image/'+name.split('/').map(encodeURIComponent).join('/'),
     default:true,
     bundled:true,

@@ -2,7 +2,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Aperture,
+  ChevronLeft,
+  ChevronRight,
   CircleHelp,
+  Gift,
   Hand,
   ImagePlus,
   Images,
@@ -287,21 +290,29 @@ function Panel({ kind, close, children }) {
   );
 }
 
-function Gallery({ items, upload, remove, updateCaption, autoMode, toggleAuto, notice }) {
+function Gallery({
+  items,
+  remove,
+  updateCaption,
+  autoMode,
+  gallerySession,
+  toggleAuto,
+  notice,
+}) {
   return (
     <div className="gallery-panel">
-      <p>添加照片后，相框会出现在树旁。照片仅保存在当前浏览器。</p>
-      <button type="button" className="primary gallery-auto" onClick={toggleAuto}>
-        {autoMode ? <Pause size={16} /> : <Play size={16} />}
-        {autoMode ? "停止自动播放" : "自动播放全部照片"}
-      </button>
-      <FileButton
-        accept="image/jpeg,image/png,image/webp"
-        multiple
-        onFiles={upload}
+      <button
+        type="button"
+        className="primary gallery-auto"
+        onClick={toggleAuto}
       >
-        <ImagePlus size={16} /> 上传照片
-      </FileButton>
+        {autoMode ? <Pause size={16} /> : <Play size={16} />}
+        {autoMode
+          ? "暂停自动播放"
+          : gallerySession
+            ? "继续自动播放"
+            : "自动播放全部照片"}
+      </button>
       {notice && (
         <p className="notice" role="status">
           {notice}
@@ -311,7 +322,11 @@ function Gallery({ items, upload, remove, updateCaption, autoMode, toggleAuto, n
         {items.map((item) => (
           <figure className="gallery-tile" key={item.id}>
             <div className="gallery-image">
-              <img src={item.url} alt={item.caption || item.name} loading="lazy" />
+              <img
+                src={item.url}
+                alt={item.caption || item.name}
+                loading="lazy"
+              />
               <button
                 type="button"
                 className="remove-photo"
@@ -325,9 +340,15 @@ function Gallery({ items, upload, remove, updateCaption, autoMode, toggleAuto, n
               className="caption-field"
               rows={2}
               maxLength={100}
-              value={item.caption || ""}
+              defaultValue={item.caption || ""}
+              readOnly={item.bundled && !import.meta.env.DEV}
               placeholder="为这张照片添加文字…"
               aria-label={item.name + "的说明文字"}
+              title={
+                item.bundled && !import.meta.env.DEV
+                  ? "部署后的内置照片说明为只读"
+                  : undefined
+              }
               onChange={(event) => updateCaption(item, event.target.value)}
             />
           </figure>
@@ -380,6 +401,7 @@ function App() {
   const [tracking, setTracking] = useState(false);
   const [cameraStatus, setCameraStatus] = useState("off");
   const [status, setStatus] = useState("idle");
+  const [burstMode, setBurstMode] = useState(false);
   const [error, setError] = useState(false);
   const [defaults, setDefaults] = useState(defaultPhotos);
   const [removed, setRemoved] = useState(() =>
@@ -388,11 +410,15 @@ function App() {
   const [uploads, setUploads] = useState([]);
   const [notice, setNotice] = useState("");
   const [autoMode, setAutoMode] = useState(false);
+  const [gallerySession, setGallerySession] = useState(false);
+  const [giftLetter, setGiftLetter] = useState(false);
   const view = useRef(null),
     world = useRef(null),
     hand = useRef(emptyHand),
     audio = useRef(0),
-    photoUrls = useRef(new Set());
+    photoUrls = useRef(new Set()),
+    captionWrites = useRef(new Map()),
+    captionTimers = useRef(new Map());
   const sound = useSound(audio);
   const photos = [
     ...defaults.filter((item) => !removed.includes(item.id)),
@@ -403,6 +429,37 @@ function App() {
 
   useEffect(() => {
     loadScene().catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    fetch(import.meta.env.BASE_URL + "image/captions.json?t=" + Date.now(), {
+      cache: "no-store",
+    })
+      .then((response) => (response.ok ? response.json() : {}))
+      .then((captions) => {
+        setDefaults((current) =>
+          current.map((photo) => ({
+            ...photo,
+            caption: captions[photo.name] || "",
+          })),
+        );
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const flushCaptions = () => {
+      for (const [name, caption] of captionWrites.current) {
+        navigator.sendBeacon(
+          "/__album-caption",
+          new Blob([JSON.stringify({ name, caption })], {
+            type: "application/json",
+          }),
+        );
+      }
+    };
+    window.addEventListener("pagehide", flushCaptions);
+    return () => window.removeEventListener("pagehide", flushCaptions);
   }, []);
 
   useEffect(() => {
@@ -439,10 +496,15 @@ function App() {
           hand,
           audio,
           onStatus: setStatus,
-          onGalleryAutoEnd: () => setAutoMode(false),
+          onGalleryAutoEnd: () => {
+            setAutoMode(false);
+            setGallerySession(false);
+            setGiftLetter(true);
+          },
         });
         world.current.photos(latest.photos);
         world.current.setMode(latest.mode);
+        world.current.setBurst(burstMode);
       })
       .catch((error) => {
         if (cancelled) return;
@@ -461,6 +523,9 @@ function App() {
   useEffect(() => {
     world.current?.setMode(mode);
   }, [mode]);
+  useEffect(() => {
+    world.current?.setBurst(burstMode);
+  }, [burstMode]);
   useEffect(() => {
     world.current?.photos(photos);
   }, [defaults, removed, uploads]);
@@ -538,16 +603,38 @@ function App() {
     photoUrls.current.delete(item.url);
     URL.revokeObjectURL(item.url);
   }
-  async function updatePhotoCaption(item, caption) {
+  function updatePhotoCaption(item, caption) {
     if (item.bundled) {
-      const captions = localRead("ct_bundled_captions", {});
-      const next = { ...captions, [item.name]: caption };
-      if (!caption) delete next[item.name];
-      localWrite("ct_bundled_captions", next);
+      if (!import.meta.env.DEV) return;
       setDefaults((current) =>
         current.map((photo) =>
           photo.id === item.id ? { ...photo, caption } : photo,
         ),
+      );
+      captionWrites.current.set(item.name, caption);
+      clearTimeout(captionTimers.current.get(item.name));
+      captionTimers.current.set(
+        item.name,
+        setTimeout(async () => {
+          const pendingCaption = captionWrites.current.get(item.name);
+          try {
+            const response = await fetch("/__album-caption", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                name: item.name,
+                caption: pendingCaption,
+              }),
+              keepalive: true,
+            });
+            if (!response.ok) throw new Error(await response.text());
+            if (captionWrites.current.get(item.name) === pendingCaption) {
+              captionWrites.current.delete(item.name);
+            }
+          } catch {
+            setNotice("照片说明未能写入 captions.json，请重试。");
+          }
+        }, 450),
       );
       return;
     }
@@ -557,16 +644,14 @@ function App() {
       ),
     );
     if (item.persisted !== false) {
-      try {
-        await photoStorage("put", {
-          id: item.id,
-          name: item.name,
-          blob: item.blob,
-          caption,
-        });
-      } catch {
+      photoStorage("put", {
+        id: item.id,
+        name: item.name,
+        blob: item.blob,
+        caption,
+      }).catch(() => {
         setNotice("照片说明未能保存，请重试。");
-      }
+      });
     }
   }
   function toggleHand() {
@@ -575,12 +660,23 @@ function App() {
   }
   function toggleGalleryAuto() {
     const next = !autoMode;
+    if (!gallerySession) setGallerySession(true);
     setAutoMode(next);
     if (next) setPanel(null);
   }
-  const gestureLabel = { idle: "静待星光", burst: "绽放", hover: "悬停" }[
-    status
-  ];
+  function galleryPrevious() {
+    setAutoMode(false);
+    world.current?.galleryPrevious();
+  }
+  function galleryNext() {
+    setAutoMode(false);
+    world.current?.galleryNext();
+  }
+  function closeGallerySession() {
+    setAutoMode(false);
+    setGallerySession(false);
+    world.current?.stopGallery();
+  }
   return (
     <div
       className="app"
@@ -602,17 +698,19 @@ function App() {
           <div className="scene-shade" aria-hidden="true" />
           <header className="topbar">
             <div className="header-actions">
-              <div
+              <button
+                type="button"
                 className="status"
-                data-active={status !== "idle"}
+                data-active={burstMode || status !== "idle"}
                 aria-live="polite"
+                aria-pressed={burstMode}
+                onClick={() => setBurstMode((current) => !current)}
+                title={burstMode ? "点击返回圣诞树" : "点击保持星光绽放"}
               >
                 <span className="status-dot" />
-                <span>{mode === "tree" ? "圣诞树" : "星光漂浮"}</span>
-                <i />
-                <span>{gestureLabel}</span>
+                <span>{burstMode ? "绽放" : mode === "tree" ? "圣诞树" : "星光漂浮"}</span>
                 {lite && <small>LITE</small>}
-              </div>
+              </button>
               <button
                 type="button"
                 className="icon-button music-toggle"
@@ -629,7 +727,7 @@ function App() {
           <main className="hero">
             <div className="hero-copy">
               <h1 lang="zh-CN">
-                圣诞快乐<em>林海玲</em>
+                圣诞快乐<em> 林海玲</em>
               </h1>
               <p className="hero-wish">愿今夜的星光，落在你身旁。</p>
               <div className="hero-actions">
@@ -655,6 +753,83 @@ function App() {
               <span>手势控制</span>
             </button>
           </nav>
+          {gallerySession && (
+            <div className="gallery-controls" aria-label="相册播放控制">
+              <button
+                type="button"
+                onClick={galleryPrevious}
+                aria-label="上一张"
+                title="上一张"
+              >
+                <ChevronLeft size={20} />
+              </button>
+              <button
+                type="button"
+                className="gallery-play-toggle"
+                onClick={toggleGalleryAuto}
+                aria-label={autoMode ? "暂停自动播放" : "继续自动播放"}
+                title={autoMode ? "暂停自动播放" : "继续自动播放"}
+              >
+                {autoMode ? <Pause size={18} /> : <Play size={18} />}
+              </button>
+              <button
+                type="button"
+                onClick={galleryNext}
+                aria-label="下一张"
+                title="下一张"
+              >
+                <ChevronRight size={20} />
+              </button>
+              <button
+                type="button"
+                onClick={closeGallerySession}
+                aria-label="关闭相册播放"
+                title="关闭相册播放"
+              >
+                <X size={17} />
+              </button>
+            </div>
+          )}
+          {giftLetter && (
+            <section
+              className="gift-finale"
+              role="dialog"
+              aria-modal="true"
+              aria-label="圣诞礼物信"
+            >
+              <button
+                className="gift-finale-backdrop"
+                aria-label="关闭圣诞礼物信"
+                onClick={() => setGiftLetter(false)}
+              />
+              <div className="gift-stage">
+                <div className="gift-box" aria-hidden="true">
+                  <div className="gift-lid">
+                    <span />
+                  </div>
+                  <div className="gift-body">
+                    <span />
+                  </div>
+                </div>
+                <article className="gift-letter">
+                  <button
+                    type="button"
+                    className="gift-letter-close"
+                    aria-label="关闭"
+                    onClick={() => setGiftLetter(false)}
+                  >
+                    <X size={18} />
+                  </button>
+                  <Gift size={25} aria-hidden="true" />
+                  <p>
+                    宝宝，我爱你。谢谢你看到了最后，祝你圣诞快乐！也希望新的一年我们可以一起留下更多更多美好的回忆。爱你嘻嘻。凭借这封信可以找份圣诞礼物，不过得等你回来的时候才能给你，谁叫你不在我身边
+                    😠
+                  </p>
+                  <div className="gift-letter-sign">Merry Christmas</div>
+                </article>
+              </div>
+            </section>
+          )}
           <footer className="footer">
             <div className="quick-hints">
               <span>
@@ -696,10 +871,10 @@ function App() {
               {panel === "gallery" && (
                 <Gallery
                   items={photos}
-                  upload={uploadPhotos}
                   remove={deletePhoto}
                   updateCaption={updatePhotoCaption}
                   autoMode={autoMode}
+                  gallerySession={gallerySession}
                   toggleAuto={toggleGalleryAuto}
                   notice={notice}
                 />

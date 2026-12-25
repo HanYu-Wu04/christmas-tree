@@ -41,10 +41,10 @@ function frameEnvironment(renderer) {
     mesh.lookAt(0, 0, 0)
     studio.add(mesh)
   }
-  panel(7.2, 3.4, [-4.6, 2.7, 5.4], '#fff2d8', 5.4)
-  panel(4.4, 5.6, [5.1, .9, 4.4], '#cfe2ff', 2.1)
-  panel(.62, 7.4, [-1.1, 3.4, -4.9], '#ffffff', 9)
-  panel(.34, 6.2, [3.6, -1.4, -3.8], '#ffe4b4', 6.5)
+  panel(7.2, 3.4, [-4.6, 2.7, 5.4], '#fff2d8', 1.8)
+  panel(4.4, 5.6, [5.1, .9, 4.4], '#cfe2ff', 1.35)
+  panel(.62, 7.4, [-1.1, 3.4, -4.9], '#ffffff', 3.2)
+  panel(.34, 6.2, [3.6, -1.4, -3.8], '#ffe4b4', 2.8)
   panel(6.4, 1.1, [0, -3.9, 2.7], '#ffd6a1', 2.8)
   const texture = pmrem.fromScene(studio, .015).texture
   studio.traverse(object => {
@@ -79,14 +79,14 @@ function metalFrame(envMap, brushed) {
   const plate = new T.BoxGeometry(1.196, 1.196, .087)
   const artPlane = new T.PlaneGeometry(1.159, 1.159)
   const gold = new T.MeshPhysicalMaterial({
-    color: '#e7bd82', metalness: 1, roughness: .33, roughnessMap: brushed,
-    envMap, envMapIntensity: 3.1, clearcoat: .65, clearcoatRoughness: .07,
+    color: '#d8b27e', metalness: .92, roughness: .46, roughnessMap: brushed,
+    envMap, envMapIntensity: 1.45, clearcoat: .28, clearcoatRoughness: .22,
   })
   const polished = new T.MeshPhysicalMaterial({
-    color: '#fff0c8', metalness: 1, roughness: .055, envMap, envMapIntensity: 4,
+    color: '#ead8b5', metalness: .9, roughness: .24, envMap, envMapIntensity: 1.7,
   })
   const backing = new T.MeshStandardMaterial({
-    color: '#292e34', metalness: .92, roughness: .3, envMap, envMapIntensity: 1.7,
+    color: '#292e34', metalness: .82, roughness: .46, envMap, envMapIntensity: .9,
   })
   const sealPoints = []
   for(let arm = 0; arm < 6; arm++) {
@@ -115,38 +115,50 @@ function metalFrame(envMap, brushed) {
   }
 }
 
-function captionTexture(text) {
+function captionTexture(text, anisotropy) {
   const canvas = document.createElement('canvas')
-  canvas.width = 1024
-  canvas.height = 240
-  const context = canvas.getContext('2d')
-  context.fillStyle = 'rgba(5, 17, 26, .94)'
-  context.beginPath()
-  context.roundRect(8, 8, 1008, 224, 30)
-  context.fill()
-  context.strokeStyle = 'rgba(242, 207, 157, .62)'
-  context.lineWidth = 4
-  context.stroke()
-  context.fillStyle = '#fff2d8'
-  context.font = '500 44px "Noto Serif SC", "Songti SC", serif'
-  context.textAlign = 'center'
-  context.textBaseline = 'middle'
-  const characters = [...text.trim()]
+  canvas.width = 2048
+  canvas.height = 1
+  let context = canvas.getContext('2d')
+  context.font = '600 84px "Noto Serif SC", "Songti SC", serif'
   const lines = []
   let line = ''
-  for (const character of characters) {
+  for (const character of [...text.trim()]) {
+    if (character === '\n') {
+      lines.push(line)
+      line = ''
+      continue
+    }
     const next = line + character
-    if (context.measureText(next).width > 900 && line) {
+    if (context.measureText(next).width > 1800 && line) {
       lines.push(line)
       line = character
-      if (lines.length === 2) break
     } else line = next
   }
-  if (line && lines.length < 2) lines.push(line)
-  lines.forEach((value, index) => context.fillText(value, 512, lines.length === 1 ? 120 : 82 + index * 76))
+  if (line || !lines.length) lines.push(line)
+  canvas.height = Math.max(296, 108 + lines.length * 116)
+  context = canvas.getContext('2d')
+  context.fillStyle = 'rgba(5, 17, 26, .94)'
+  context.beginPath()
+  context.roundRect(16, 16, 2016, canvas.height - 32, 60)
+  context.fill()
+  context.strokeStyle = 'rgba(242, 207, 157, .62)'
+  context.lineWidth = 8
+  context.stroke()
+  context.fillStyle = '#fff2d8'
+  context.font = '600 84px "Noto Serif SC", "Songti SC", serif'
+  context.textAlign = 'center'
+  context.textBaseline = 'middle'
+  const lineHeight = 116
+  const firstLineY = (canvas.height - (lines.length - 1) * lineHeight) / 2
+  lines.forEach((value, index) => context.fillText(value, 1024, firstLineY + index * lineHeight))
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
-  return texture
+  texture.anisotropy = anisotropy
+  texture.generateMipmaps = false
+  texture.minFilter = T.LinearFilter
+  texture.magFilter = T.LinearFilter
+  return { texture, height: Math.min(.66, 1.46 * canvas.height / canvas.width) }
 }
 
 export function makeGallery(reduce, renderer, onAutoEnd = () => {}) {
@@ -168,25 +180,80 @@ export function makeGallery(reduce, renderer, onAutoEnd = () => {}) {
   let holdClock = 0
   let nextPosition = 0
   let autoActive = false, autoQueue = [], autoIndex = -1, autoSelected = null, autoNextAt = 0
+  let manualCompleteAt = null, completed = false
+
+  function shuffledCards() {
+    const queue = [...cards.keys()]
+    for (let index = queue.length - 1; index > 0; index--) {
+      const swap = Math.floor(Math.random() * (index + 1))
+      ;[queue[index], queue[swap]] = [queue[swap], queue[index]]
+    }
+    return queue
+  }
+
+  function finishGallery() {
+    if (completed) return
+    completed = true
+    autoActive = false
+    autoSelected = null
+    manualCompleteAt = null
+    onAutoEnd()
+  }
 
   function setAuto(active) {
     autoActive = active
-    autoQueue = active ? [...cards.keys()] : []
-    autoIndex = active ? 0 : -1
-    autoSelected = active ? autoQueue[0] ?? null : null
+    if (!active) return
+    if (completed || !autoQueue.length || autoIndex < 0 || autoIndex >= autoQueue.length) {
+      autoQueue = shuffledCards()
+      autoIndex = 0
+      completed = false
+    }
+    autoSelected = autoQueue[autoIndex] ?? null
     autoNextAt = holdClock + 4
     tapped = null
-    if (active && !autoSelected) {
-      autoActive = false
-      onAutoEnd()
+    if (!autoSelected) {
+      finishGallery()
     }
+  }
+
+  function stepAuto(direction) {
+    if (!autoQueue.length) {
+      autoQueue = shuffledCards()
+      autoIndex = 0
+    }
+    if (!autoQueue.length) return
+    autoActive = false
+    autoIndex = T.MathUtils.clamp(autoIndex + direction, 0, autoQueue.length - 1)
+    autoSelected = autoQueue[autoIndex]
+    autoNextAt = holdClock + 4
+    manualCompleteAt = direction > 0 && autoIndex === autoQueue.length - 1 ? holdClock + 4 : null
+    tapped = null
+  }
+
+  function stopAuto() {
+    autoActive = false
+    autoQueue = []
+    autoIndex = -1
+    autoSelected = null
+    manualCompleteAt = null
+    completed = false
   }
 
   function setCaption(card, caption = '') {
     if (card.caption === caption) return
     card.caption = caption
     card.label.material.map?.dispose()
-    card.label.material.map = caption.trim() ? captionTexture(caption) : null
+    if (caption.trim()) {
+      const rendered = captionTexture(caption, maxAnisotropy)
+      card.label.geometry.dispose()
+      card.label.geometry = new T.PlaneGeometry(1.46, rendered.height)
+      card.label.material.map = rendered.texture
+      card.labelHeight = rendered.height
+      card.label.position.y = -.75 - rendered.height / 2
+    } else {
+      card.label.material.map = null
+      card.labelHeight = 0
+    }
     card.label.material.needsUpdate = true
   }
 
@@ -217,15 +284,15 @@ export function makeGallery(reduce, renderer, onAutoEnd = () => {}) {
       const frame = frameModel.make()
       frame.box.userData.id = item.id
       const label = new T.Mesh(
-        new T.PlaneGeometry(2.65, .62),
+        new T.PlaneGeometry(1.46, .34),
         new T.MeshBasicMaterial({ transparent: true, toneMapped: false, depthTest: false }),
       )
-      label.position.set(0, -1.08, .12)
+      label.position.set(0, -.89, .12)
       label.renderOrder = 20
       label.visible = false
       group.add(frame.pivot, label)
       root.add(group)
-      const card = {...frame, label, group, home, index, angle, id: item.id, flipTime: 1, caption: null}
+      const card = {...frame, label, group, home, index, angle, id: item.id, flipTime: 1, caption: null, labelHeight: 0}
       cards.set(item.id, card)
       setCaption(card, item.caption || '')
       loader.load(item.url, texture => {
@@ -278,12 +345,11 @@ export function makeGallery(reduce, renderer, onAutoEnd = () => {}) {
   function frame(camera, input, time, dt, orbitAngle) {
     // time 在“减少动效”模式下不推进，抓取宽限单独计时
     holdClock += dt
+    if (manualCompleteAt !== null && holdClock >= manualCompleteAt) finishGallery()
     if (autoActive && holdClock >= autoNextAt) {
       autoIndex += 1
       if (autoIndex >= autoQueue.length) {
-        autoActive = false
-        autoSelected = null
-        onAutoEnd()
+        finishGallery()
       } else {
         autoSelected = autoQueue[autoIndex]
         autoNextAt = holdClock + 4
@@ -335,7 +401,9 @@ export function makeGallery(reduce, renderer, onAutoEnd = () => {}) {
 
     root.getWorldQuaternion(facing).invert().multiply(camera.quaternion)
     if (selected) {
-      preview.set(.10, -.14, -5.4).applyQuaternion(camera.quaternion).add(camera.position)
+      const labelHeight = cards.get(selected)?.labelHeight || 0
+      const lift = Math.min(.45, .12 + Math.max(0, labelHeight - .24) * .9)
+      preview.set(.10, lift, -5.4).applyQuaternion(camera.quaternion).add(camera.position)
       root.worldToLocal(preview)
     }
 
@@ -364,6 +432,9 @@ export function makeGallery(reduce, renderer, onAutoEnd = () => {}) {
 
   return {
     root, update, frame, tap, setAuto,
+    next: () => stepAuto(1),
+    previous: () => stepAuto(-1),
+    stopAuto,
     dispose() {
       update([])
       frameModel.dispose()

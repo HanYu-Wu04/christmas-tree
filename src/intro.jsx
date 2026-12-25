@@ -136,7 +136,7 @@ export function Intro({ blocked, onUnlock, onReveal, onFinish }) {
           aria-hidden="true"
         />
         <h1>
-          圣诞快乐<em>林海玲</em>
+          圣诞快乐<em> 林海玲</em>
         </h1>
         <p>愿我化作星光，陪伴在你身旁。</p>
         <div className="intro-rule">
@@ -151,10 +151,10 @@ export function Intro({ blocked, onUnlock, onReveal, onFinish }) {
               finish();
             }}
           >
-            {blocked ? <VolumeX size={17} /> : <ArrowDown size={17} />}
+            {blocked && <VolumeX size={17} />}
             {blocked
               ? "点击任意处进入并开启音乐"
-              : "点击任意处 · 进入璀璨圣诞树"}
+              : "进入璀璨圣诞树"}
             <ArrowRight size={16} />
           </button>
         )}

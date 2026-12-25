@@ -163,7 +163,7 @@ export function createWorld(element, options) {
     composer.addPass(bloom)
     composer.addPass(output)
   }
-  let mode='tree', frameId=0, prev=null, time=0, spread=0, floating=0, level=0, pixels=1, burstWidth=1, status='', disposed=false
+  let mode='tree', forcedBurst=false, frameId=0, prev=null, time=0, spread=0, floating=0, level=0, pixels=1, burstWidth=1, status='', disposed=false
   const mouse={x:0,y:0,active:false,pinch:false}
   let activePointer=null
   const surface=renderer.domElement
@@ -235,7 +235,7 @@ export function createWorld(element, options) {
       ? {x:current.x*2-1,y:1-current.y*2,active:current.gesture!=='fist',pinch:current.gesture==='pinch',hand:true}
       : mouse
     const handBurst=current.present && (current.gesture==='pinch'||current.gesture==='open')
-    const burst=mouse.pinch || handBurst
+    const burst=forcedBurst || mouse.pinch || handBurst
     spread=fit(spread,burst?1:0,burst?7.6:5.9,dt)
     if(burst && spread>.999)spread=1
     if(!burst && spread<.0007)spread=0
@@ -257,6 +257,10 @@ export function createWorld(element, options) {
     config: tree.update,
     photos: gallery.update,
     setGalleryAuto: gallery.setAuto,
+    galleryNext: gallery.next,
+    galleryPrevious: gallery.previous,
+    stopGallery: gallery.stopAuto,
+    setBurst(next){ forcedBurst=next },
     setMode(next){ mode=next },
     dispose(){
       disposed=true
