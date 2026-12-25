@@ -110,7 +110,7 @@ function snowfall(lite) {
 }
 
 export function createWorld(element, options) {
-  const { lite, config, hand, audio, onStatus }=options
+  const { lite, config, hand, audio, onStatus, onGalleryAutoEnd }=options
   const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const renderer=new T.WebGLRenderer({alpha:false,antialias:lite,powerPreference:'high-performance', preserveDrawingBuffer:false})
   renderer.autoClear=false
@@ -134,7 +134,7 @@ export function createWorld(element, options) {
   controls.target.set(0,.74,0)
   const sky=makeSky(lite)
   const tree=makeTree(lite,config)
-  const gallery=makeGallery(reduce,renderer)
+  const gallery=makeGallery(reduce,renderer,onGalleryAutoEnd)
   tree.root.add(gallery.root)
   const snow=snowfall(lite)
   const field=ground()
@@ -256,6 +256,7 @@ export function createWorld(element, options) {
   return {
     config: tree.update,
     photos: gallery.update,
+    setGalleryAuto: gallery.setAuto,
     setMode(next){ mode=next },
     dispose(){
       disposed=true

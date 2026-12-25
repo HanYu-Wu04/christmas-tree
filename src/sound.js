@@ -65,7 +65,7 @@ export function useSound(level) {
     setFailed(false)
     play(true)
   }
-  function setSource(url,name='好友分享的音乐') {
+  function setSource(url,name='本地音乐') {
     if(localUrl.current)URL.revokeObjectURL(localUrl.current)
     localUrl.current=url
     if(element.current)element.current.src=url

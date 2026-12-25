@@ -115,7 +115,41 @@ function metalFrame(envMap, brushed) {
   }
 }
 
-export function makeGallery(reduce, renderer) {
+function captionTexture(text) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1024
+  canvas.height = 240
+  const context = canvas.getContext('2d')
+  context.fillStyle = 'rgba(5, 17, 26, .94)'
+  context.beginPath()
+  context.roundRect(8, 8, 1008, 224, 30)
+  context.fill()
+  context.strokeStyle = 'rgba(242, 207, 157, .62)'
+  context.lineWidth = 4
+  context.stroke()
+  context.fillStyle = '#fff2d8'
+  context.font = '500 44px "Noto Serif SC", "Songti SC", serif'
+  context.textAlign = 'center'
+  context.textBaseline = 'middle'
+  const characters = [...text.trim()]
+  const lines = []
+  let line = ''
+  for (const character of characters) {
+    const next = line + character
+    if (context.measureText(next).width > 900 && line) {
+      lines.push(line)
+      line = character
+      if (lines.length === 2) break
+    } else line = next
+  }
+  if (line && lines.length < 2) lines.push(line)
+  lines.forEach((value, index) => context.fillText(value, 512, lines.length === 1 ? 120 : 82 + index * 76))
+  const texture = new T.CanvasTexture(canvas)
+  texture.colorSpace = T.SRGBColorSpace
+  return texture
+}
+
+export function makeGallery(reduce, renderer, onAutoEnd = () => {}) {
   const root = new T.Group()
   const cards = new Map()
   const ray = new T.Raycaster()
@@ -131,9 +165,30 @@ export function makeGallery(reduce, renderer) {
   const results = []
   let hitTargets = [], hovered = null, grabbed = null, tapped = null, selected = null
   let grabbedByHand = false, releasedPhoto = null, pinchLostAt = null
-  let lastHitAt = 0
   let holdClock = 0
   let nextPosition = 0
+  let autoActive = false, autoQueue = [], autoIndex = -1, autoSelected = null, autoNextAt = 0
+
+  function setAuto(active) {
+    autoActive = active
+    autoQueue = active ? [...cards.keys()] : []
+    autoIndex = active ? 0 : -1
+    autoSelected = active ? autoQueue[0] ?? null : null
+    autoNextAt = holdClock + 4
+    tapped = null
+    if (active && !autoSelected) {
+      autoActive = false
+      onAutoEnd()
+    }
+  }
+
+  function setCaption(card, caption = '') {
+    if (card.caption === caption) return
+    card.caption = caption
+    card.label.material.map?.dispose()
+    card.label.material.map = caption.trim() ? captionTexture(caption) : null
+    card.label.material.needsUpdate = true
+  }
 
   function update(items) {
     const current = new Set(items.map(item => item.id))
@@ -142,10 +197,16 @@ export function makeGallery(reduce, renderer) {
       root.remove(card.group)
       card.art.material.map?.dispose()
       card.art.material.dispose()
+      card.label.material.map?.dispose()
+      card.label.material.dispose()
+      card.label.geometry.dispose()
       cards.delete(id)
     }
     for (const item of items) {
-      if (cards.has(item.id)) continue
+      if (cards.has(item.id)) {
+        setCaption(cards.get(item.id), item.caption || '')
+        continue
+      }
       const index = nextPosition++
       const angle = index * 2.399963 + .53
       const radius = 8 + Math.floor(index / 8) % 3 * .47
@@ -155,27 +216,40 @@ export function makeGallery(reduce, renderer) {
       group.scale.setScalar(.87)
       const frame = frameModel.make()
       frame.box.userData.id = item.id
-      group.add(frame.pivot)
+      const label = new T.Mesh(
+        new T.PlaneGeometry(2.65, .62),
+        new T.MeshBasicMaterial({ transparent: true, toneMapped: false, depthTest: false }),
+      )
+      label.position.set(0, -1.08, .12)
+      label.renderOrder = 20
+      label.visible = false
+      group.add(frame.pivot, label)
       root.add(group)
-      const card = {...frame, group, home, index, angle, id: item.id, flipTime: 1}
+      const card = {...frame, label, group, home, index, angle, id: item.id, flipTime: 1, caption: null}
       cards.set(item.id, card)
+      setCaption(card, item.caption || '')
       loader.load(item.url, texture => {
         if (cards.get(item.id) !== card) {
           texture.dispose()
           return
         }
-        texture.colorSpace = T.SRGBColorSpace
-        texture.anisotropy = maxAnisotropy
-        const ratio = texture.image.width / texture.image.height
-        if (ratio > 1) {
-          texture.repeat.x = 1 / ratio
-          texture.offset.x = (1 - texture.repeat.x) / 2
-        } else if (ratio > 0) {
-          texture.repeat.y = ratio
-          texture.offset.y = (1 - ratio) / 2
-        }
+        const image = texture.image
+        const canvas = document.createElement('canvas')
+        const size = 1024
+        canvas.width = canvas.height = size
+        const context = canvas.getContext('2d')
+        context.fillStyle = '#081721'
+        context.fillRect(0, 0, size, size)
+        const scale = Math.min(size / image.width, size / image.height)
+        const width = image.width * scale
+        const height = image.height * scale
+        context.drawImage(image, (size - width) / 2, (size - height) / 2, width, height)
+        const fitted = new T.CanvasTexture(canvas)
+        fitted.colorSpace = T.SRGBColorSpace
+        fitted.anisotropy = maxAnisotropy
+        texture.dispose()
         card.art.material.color.set('#ffffff')
-        card.art.material.map = texture
+        card.art.material.map = fitted
         card.art.material.needsUpdate = true
       }, undefined, () => {})
     }
@@ -204,6 +278,17 @@ export function makeGallery(reduce, renderer) {
   function frame(camera, input, time, dt, orbitAngle) {
     // time 在“减少动效”模式下不推进，抓取宽限单独计时
     holdClock += dt
+    if (autoActive && holdClock >= autoNextAt) {
+      autoIndex += 1
+      if (autoIndex >= autoQueue.length) {
+        autoActive = false
+        autoSelected = null
+        onAutoEnd()
+      } else {
+        autoSelected = autoQueue[autoIndex]
+        autoNextAt = holdClock + 4
+      }
+    }
     if (grabbedByHand) {
       if (input.pinch) pinchLostAt = null
       else if (pinchLostAt === null) pinchLostAt = holdClock
@@ -231,23 +316,20 @@ export function makeGallery(reduce, renderer) {
     const hit = canHover ? target : null
     if (!canHover) {
       hovered = null
-    } else if (hit) {
-      if (hit !== hovered) {
-        hovered = hit
-        anchor.copy(pointer)
-      }
-      lastHitAt = holdClock
-    } else if (hovered) {
-      // 手部光标有细微抖动，短暂丢失命中时保持悬停，避免照片刚碰到就回缩
-      const nearAnchor = anchor.distanceTo(pointer) < .2
-      if (!nearAnchor || holdClock - lastHitAt > .18) hovered = null
+    } else if (!hovered && hit) {
+      hovered = hit
+      anchor.copy(pointer)
+    } else if (hovered && anchor.distanceTo(pointer) > .14) {
+      // 相框展开时会离开原来的命中区域；只有指针明确移开后才关闭或切换。
+      hovered = hit
+      if (hit) anchor.copy(pointer)
     }
     if (input.pinch && hovered && !grabbed) {
       grabbed = hovered
       grabbedByHand = Boolean(input.hand)
       pinchLostAt = null
     }
-    const selection = tapped || grabbed || hovered
+    const selection = autoSelected || tapped || grabbed || hovered
     if (selection && selection !== selected && !reduce) cards.get(selection).flipTime = 0
     selected = selection
 
@@ -261,6 +343,7 @@ export function makeGallery(reduce, renderer) {
     const alignment = 1 - Math.exp(-dt * 9)
     for (const card of cards.values()) {
       const active = card.id === selected
+      card.label.visible = active && Boolean(card.caption?.trim())
       desired.copy(card.home)
       if (!reduce) desired.y += Math.sin(time * .92 + card.index * 1.3) * .16
       if (active) desired.copy(preview)
@@ -280,7 +363,7 @@ export function makeGallery(reduce, renderer) {
   }
 
   return {
-    root, update, frame, tap,
+    root, update, frame, tap, setAuto,
     dispose() {
       update([])
       frameModel.dispose()
