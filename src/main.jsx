@@ -705,6 +705,8 @@ function App() {
       <audio
         ref={sound.element}
         src={defaultTrack}
+        autoPlay
+        playsInline
         crossOrigin="anonymous"
         preload="auto"
       />
@@ -867,7 +869,7 @@ function App() {
                     <X size={18} />
                   </button>
                   <Gift size={25} aria-hidden="true" />
-                  <p>
+                  <p className="gift-letter-body">
                     亲爱的林海玲 谢谢你看到最后
                     其实从我当初第一次见到你我就觉得你很可爱了
                     第一次加你微信后跟你打招呼后你睡着了没回我我还以为你不想理我呢

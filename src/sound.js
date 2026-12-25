@@ -207,6 +207,9 @@ export function useSound(level) {
     const ended = () => {
       if (requested.current) next(false)
     }
+    const ready = () => {
+      if (requested.current && audio.paused && !blocked) play(false)
+    }
     const error = () => {
       setPlaying(false)
       errorStreakRef.current += 1
@@ -220,6 +223,7 @@ export function useSound(level) {
     audio.addEventListener('pause', stop)
     audio.addEventListener('ended', ended)
     audio.addEventListener('error', error)
+    audio.addEventListener('canplay', ready, { once: true })
     audio.volume = 0.58
     loadCurrent(true, false)
     let frame
@@ -241,6 +245,7 @@ export function useSound(level) {
       audio.removeEventListener('pause', stop)
       audio.removeEventListener('ended', ended)
       audio.removeEventListener('error', error)
+      audio.removeEventListener('canplay', ready)
       cancelAnimationFrame(frame)
       graph.current?.context.close().catch(() => {})
       for (const url of localUrls.current) URL.revokeObjectURL(url)
