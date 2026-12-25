@@ -132,6 +132,25 @@ export function createWorld(element, options) {
   controls.minPolarAngle=.55
   controls.maxPolarAngle=Math.PI*.55
   controls.target.set(0,.74,0)
+  const restPosition=new T.Vector3(0,3.45,29.5)
+  const cinematicTarget=new T.Vector3()
+  const shotPositions=[
+    new T.Vector3(0,.8,11.5),
+    new T.Vector3(.4,.45,9.8),
+    new T.Vector3(-7,-2.5,13),
+    new T.Vector3(8,.8,15),
+    new T.Vector3(-5.2,5.4,13.2),
+    restPosition,
+  ]
+  const shotTargets=[
+    new T.Vector3(0,.6,0),
+    new T.Vector3(0,.2,0),
+    new T.Vector3(0,-3.1,0),
+    new T.Vector3(0,-.1,0),
+    new T.Vector3(0,3.7,0),
+    new T.Vector3(0,.74,0),
+  ]
+  const shotTimes=[0,.16,.3,.58,.76,1]
   const sky=makeSky(lite)
   const tree=makeTree(lite,config)
   const gallery=makeGallery(reduce,renderer,onGalleryAutoEnd)
@@ -163,7 +182,7 @@ export function createWorld(element, options) {
     composer.addPass(bloom)
     composer.addPass(output)
   }
-  let mode='tree', forcedBurst=false, frameId=0, prev=null, time=0, spread=0, floating=0, level=0, pixels=1, burstWidth=1, status='', disposed=false
+  let mode='tree', forcedBurst=false, revealActive=false, cinematicDone=false, frameId=0, prev=null, time=0, revealTime=0, spread=0, floating=0, level=0, pixels=1, burstWidth=1, status='', disposed=false
   const mouse={x:0,y:0,active:false,pinch:false}
   const giftRay=new T.Raycaster()
   const giftHits=[]
@@ -184,7 +203,7 @@ export function createWorld(element, options) {
     return giftHits.length>0
   }
   const down=event=>{
-    if(event.button!==0 || activePointer!==null)return
+    if(event.button!==0 || activePointer!==null || (revealActive&&!cinematicDone))return
     activePointer=event.pointerId
     pointerStart={x:event.clientX,y:event.clientY}
     coordinates(event)
@@ -229,8 +248,9 @@ export function createWorld(element, options) {
     sky.resize(w,h)
     camera.aspect=ratio
     scene.fog.near=mobile?45:37
-    if(!initialPosition) {
-      camera.position.set(0,3.45,mobile?Math.min(44,Math.max(40,19.7/ratio)):29.5)
+    restPosition.set(0,3.45,mobile?Math.min(44,Math.max(40,19.7/ratio)):29.5)
+    if(!initialPosition || !revealActive) {
+      camera.position.copy(restPosition)
       camera.lookAt(controls.target)
       initialPosition=true
     }
@@ -242,13 +262,48 @@ export function createWorld(element, options) {
   observer.observe(element)
   resize()
 
+  function cinematicCamera(progress) {
+    let segment=shotTimes.length-2
+    for(let index=0;index<shotTimes.length-1;index++) {
+      if(progress<=shotTimes[index+1]) {segment=index;break}
+    }
+    const start=shotTimes[segment],end=shotTimes[segment+1]
+    const phase=T.MathUtils.smootherstep(progress,start,end)
+    camera.position.lerpVectors(shotPositions[segment],shotPositions[segment+1],phase)
+    cinematicTarget.lerpVectors(shotTargets[segment],shotTargets[segment+1],phase)
+    const drift=(1-progress)*.055
+    camera.position.x+=Math.sin(time*1.7)*drift
+    camera.position.y+=Math.sin(time*1.3+.7)*drift
+    camera.fov=T.MathUtils.lerp(34,40,T.MathUtils.smoothstep(progress,.7,1))
+    camera.updateProjectionMatrix()
+    camera.lookAt(cinematicTarget)
+    if(bloom) {
+      const flash=[.16,.3,.58,.76].reduce((sum,cut)=>sum+Math.exp(-Math.pow((progress-cut)/.018,2)),0)
+      bloom.strength=.31+Math.min(.85,flash*.58)
+    }
+    if(progress>=.999 && !cinematicDone) {
+      cinematicDone=true
+      controls.enabled=true
+      controls.target.set(0,.74,0)
+      camera.position.copy(restPosition)
+      camera.fov=40
+      camera.updateProjectionMatrix()
+      camera.lookAt(controls.target)
+      controls.update()
+      if(bloom)bloom.strength=.31
+    }
+  }
+
   function tick(now) {
     if(disposed)return
     frameId=requestAnimationFrame(tick)
     const dt=prev===null?1/60:Math.min(.14,Math.max(0,(now-prev)/1000))
     prev=now
     if(!reduce)time+=dt
-    controls.update()
+    if(revealActive)revealTime+=dt
+    const reveal=reduce?1:revealActive?T.MathUtils.smoothstep(revealTime,.2,9.6):0
+    if(revealActive&&!reduce&&!cinematicDone)cinematicCamera(reveal)
+    else controls.update()
     const current=hand.current
     const control=current.present && !mouse.pinch
       ? {x:current.x*2-1,y:1-current.y*2,active:current.gesture!=='fist',pinch:current.gesture==='pinch',hand:true}
@@ -260,12 +315,15 @@ export function createWorld(element, options) {
     if(!burst && spread<.0007)spread=0
     floating=fit(floating,mode==='float'?1:0,2.8,dt)
     level=fit(level,audio.current,6,dt)
-    tree.frame({time,dt,spread,burstWidth,floating,audio:level,pixels,reduce})
+    tree.frame({time,dt,spread,burstWidth,floating,audio:level,pixels,reduce,reveal})
     snow.material.uniforms.time.value=time
     snow.material.uniforms.pixels.value=pixels
     sky.uniforms.time.value=time
     field.ringMaterial.opacity=.18+Math.sin(time*.8)*.045
     const hovered=gallery.frame(camera,control,time,dt,tree.root.rotation.y)
+    const galleryReveal=T.MathUtils.smoothstep(reveal,.58,.88)
+    gallery.root.visible=galleryReveal>.005
+    gallery.root.scale.setScalar(Math.max(.001,galleryReveal))
     const giftHovered=!hovered && mouse.active && !mouse.pinch && giftAt(mouse.x,mouse.y)
     const next=burst?'burst':hovered?'hover':'idle'
     if(next!==status){status=next;onStatus(next)}
@@ -281,6 +339,11 @@ export function createWorld(element, options) {
     galleryNext: gallery.next,
     galleryPrevious: gallery.previous,
     stopGallery: gallery.stopAuto,
+    startReveal(){
+      revealActive=true
+      cinematicDone=reduce
+      if(!reduce)controls.enabled=false
+    },
     setBurst(next){ forcedBurst=next },
     setMode(next){ mode=next },
     dispose(){

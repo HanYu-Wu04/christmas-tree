@@ -152,6 +152,7 @@ const pointFragment=`
   varying vec3 vColor;
   varying float vKind;
   varying float vBurst;
+  uniform float reveal;
   void main(){
     vec2 p=gl_PointCoord*2.-1.;
     float r=length(p);
@@ -160,7 +161,7 @@ const pointFragment=`
     float glint=exp(-abs(p.x)*36.-abs(p.y)*6.)+exp(-abs(p.y)*41.-abs(p.x)*6.);
     float brightness=halo*(.66+.17*vBurst)+core*.82+glint*vKind*.64;
     if(brightness<.015)discard;
-    gl_FragColor=vec4(vColor+core*.67,brightness);
+    gl_FragColor=vec4(vColor+core*.67,brightness*reveal);
     #include <colorspace_fragment>
   }
 `
@@ -169,7 +170,7 @@ export function makePoints(rows, garland=false) {
   for(const [name,size] of [['position',3],['drift',3],['color',3],['seed',1],['size',1],['kind',1]]) {
     geometry.setAttribute(name,new T.Float32BufferAttribute(rows.flatMap(row=>row[name]),size))
   }
-  const uniforms={ time:{value:0}, spread:{value:0}, floating:{value:0}, burstWidth:{value:1}, pixels:{value:1}, audio:{value:0}, garland:{value:garland?1:0} }
+  const uniforms={ time:{value:0}, spread:{value:0}, floating:{value:0}, burstWidth:{value:1}, pixels:{value:1}, audio:{value:0}, garland:{value:garland?1:0}, reveal:{value:1} }
   const material=new T.ShaderMaterial({uniforms,vertexShader:pointVertex,fragmentShader:pointFragment,transparent:true,
     blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})
   const points=new T.Points(geometry,material)
@@ -232,7 +233,8 @@ function garland(lite) {
   }
   const points=makePoints(bulbs,true)
   group.add(points)
-  return { group, points }
+  gold.transparent=champagne.transparent=true
+  return { group, points, materials:[gold,champagne] }
 }
 
 function star() {
@@ -262,7 +264,8 @@ function star() {
   const glow=makePoints([{position:[0,0,.05],drift:[0,0,0],color:color('#ffc77d').multiplyScalar(.86).toArray(),seed:.4,size:104,kind:.74}])
   const lamp=new T.PointLight('#ffc179',13,12,2)
   group.add(mesh,glow,lamp)
-  return { group,mesh,glow,lamp }
+  material.transparent=true
+  return { group,mesh,glow,lamp,material }
 }
 
 function seedInstances(geometry, material, capacity) {
@@ -344,6 +347,7 @@ function decorations(lite) {
   const knots=seedInstances(new T.TorusGeometry(.26,.085,6,10),ribbon,1200)
   const hitMaterial=new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false})
   const hitBoxes=seedInstances(new T.BoxGeometry(1,1,1),hitMaterial,600)
+  for(const material of [ballMaterial,metal,wrap,ribbon])material.transparent=true
   const ballRows=[], boxRows=[], ballMotion=[], boxMotion=[]
   for(let i=0;i<600;i++) {
     const k=.112+Math.pow(rng(),1.14)*.79, a=rng()*TAU
@@ -400,10 +404,102 @@ function decorations(lite) {
     hitBoxes.count=config.boxes
     for(const mesh of [balls,packageWrap,ribbonA,ribbonB,knots]) if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
   }
-  return { boxes, baubles, giftTargets:[hitBoxes], update, frame(spread,width) {
+  return { boxes, baubles, giftTargets:[hitBoxes], materials:[ballMaterial,metal,wrap,ribbon], update, frame(spread,width) {
     animateBalls(balls.count,spread,width)
     animateBoxes(packageWrap.count,spread,width)
   } }
+}
+
+function revealMagic(lite) {
+  const group=new T.Group()
+  const snowflake=new T.Group()
+  const snowVertices=[]
+  for(let arm=0;arm<6;arm++) {
+    const angle=arm*TAU/6
+    const x=Math.cos(angle), y=Math.sin(angle)
+    snowVertices.push(0,0,0,x*1.55,y*1.55,0)
+    for(const distance of [.55,.9,1.22]) {
+      for(const side of [-1,1]) {
+        const branch=angle+side*.72
+        snowVertices.push(
+          x*distance,y*distance,0,
+          x*distance+Math.cos(branch)*.34,y*distance+Math.sin(branch)*.34,0,
+        )
+      }
+    }
+  }
+  const snowGeometry=new T.BufferGeometry()
+  snowGeometry.setAttribute('position',new T.Float32BufferAttribute(snowVertices,3))
+  const snowMaterial=new T.LineBasicMaterial({color:'#d9fff8',transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})
+  const snowLines=new T.LineSegments(snowGeometry,snowMaterial)
+  const snowGlow=makePoints([{position:[0,0,.02],drift:[0,0,0],color:color('#d8fff8').multiplyScalar(1.8).toArray(),seed:.4,size:150,kind:1}])
+  snowflake.position.y=.6
+  snowflake.add(snowLines,snowGlow)
+  group.add(snowflake)
+
+  const rng=random(97531)
+  const count=lite?420:820
+  const positions=[],progress=[],seeds=[]
+  for(let index=0;index<count;index++) {
+    const t=index/(count-1)
+    const k=.025+t*.95
+    const angle=t*TAU*7.4
+    const r=widthAt(k)*1.06+.08
+    positions.push(
+      Math.cos(angle)*r+(rng()-.5)*.11,
+      startY+height*k+(rng()-.5)*.09,
+      Math.sin(angle)*r+(rng()-.5)*.11,
+    )
+    progress.push(t)
+    seeds.push(rng())
+  }
+  const spiralGeometry=new T.BufferGeometry()
+  spiralGeometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  spiralGeometry.setAttribute('progress',new T.Float32BufferAttribute(progress,1))
+  spiralGeometry.setAttribute('seed',new T.Float32BufferAttribute(seeds,1))
+  const spiralMaterial=new T.ShaderMaterial({
+    uniforms:{progress:{value:0},time:{value:0},pixels:{value:1},alpha:{value:0}},
+    vertexShader:`
+      uniform float progress;
+      uniform float time;
+      uniform float pixels;
+      attribute float progress;
+      attribute float seed;
+      varying float vAlpha;
+      varying float vHead;
+      void main(){
+        float behind=progress-progress;
+        float drawn=step(progress,progress);
+        vHead=exp(-abs(behind)*34.0);
+        vAlpha=drawn*(0.10+0.90*(1.0-smoothstep(0.0,0.25,behind)));
+        vec3 p=position;
+        p.xz+=vec2(sin(time*2.1+seed*18.0),cos(time*1.7+seed*15.0))*(0.018+seed*0.025);
+        vec4 mv=modelViewMatrix*vec4(p,1.0);
+        gl_PointSize=clamp((2.2+seed*2.6+vHead*13.0)*pixels*35.0/max(1.0,-mv.z),1.0,54.0);
+        gl_Position=projectionMatrix*mv;
+      }
+    `.replaceAll('attribute float progress;','attribute float pathProgress;').replaceAll('float behind=progress-progress;','float behind=progress-pathProgress;').replaceAll('step(progress,progress)','step(pathProgress,progress)'),
+    fragmentShader:`
+      uniform float alpha;
+      varying float vAlpha;
+      varying float vHead;
+      void main(){
+        vec2 p=gl_PointCoord*2.0-1.0;
+        float r=length(p);
+        float core=exp(-r*r*18.0);
+        float cross=exp(-abs(p.x)*28.0-abs(p.y)*5.0)+exp(-abs(p.y)*28.0-abs(p.x)*5.0);
+        float a=(core+cross*(0.35+vHead))*vAlpha*alpha;
+        if(a<0.01)discard;
+        gl_FragColor=vec4(mix(vec3(0.45,1.0,0.9),vec3(1.0,0.77,0.35),vHead),a);
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,
+  })
+  const spiral=new T.Points(spiralGeometry,spiralMaterial)
+  spiral.visible=false
+  group.add(spiral)
+  return {group,snowflake,snowMaterial,snowGlow,spiral,spiralMaterial}
 }
 
 export function makeTree(lite, config) {
@@ -412,6 +508,7 @@ export function makeTree(lite, config) {
   const needleMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.88,side:T.DoubleSide,envMapIntensity:.72})
   const wood=new T.MeshStandardMaterial({color:'#433327',roughness:.93})
   const branchWood=wood.clone()
+  needleMaterial.transparent=wood.transparent=branchWood.transparent=true
   const dissolve={value:0}
   dissolveDuringBurst(needleMaterial,dissolve)
   dissolveDuringBurst(branchWood,dissolve)
@@ -421,8 +518,9 @@ export function makeTree(lite, config) {
   trunk.position.y=startY+.68
   body.add(trunk,foliage)
   const bulbs=garland(lite), topper=star(), jewelry=decorations(lite)
+  const magic=revealMagic(lite)
   body.add(bulbs.group,topper.group,jewelry.baubles,jewelry.boxes)
-  tree.add(body)
+  tree.add(body,magic.group)
   let particles, previous
   function update(settings) {
     if(!previous || ['particles','primary','accent'].some(key=>previous[key]!==settings[key])) {
@@ -436,12 +534,37 @@ export function makeTree(lite, config) {
   update(config)
   return {
     root:tree, giftTargets:jewelry.giftTargets, update,
-    frame({time,dt,spread,burstWidth,floating,audio,pixels,reduce}) {
+    frame({time,dt,spread,burstWidth,floating,audio,pixels,reduce,reveal=1}) {
       if(!reduce && floating<.05) tree.rotation.y+=dt*.12
-      body.visible=floating<.98
+      const grow=T.MathUtils.smoothstep(reveal,.18,.7)
+      const foliageReveal=T.MathUtils.smoothstep(reveal,.2,.68)
+      const ornamentReveal=T.MathUtils.smoothstep(reveal,.48,.84)
+      const lightReveal=T.MathUtils.smoothstep(reveal,.3,.78)
+      const starReveal=T.MathUtils.smoothstep(reveal,.78,1)
+      const snowFade=1-T.MathUtils.smoothstep(reveal,.08,.3)
+      magic.snowflake.visible=snowFade>.005
+      magic.snowMaterial.opacity=snowFade
+      magic.snowflake.scale.setScalar(.18+1.15*snowFade)
+      magic.snowflake.rotation.z=time*.22
+      magic.snowGlow.material.uniforms.reveal.value=snowFade
+      magic.snowGlow.material.uniforms.time.value=time
+      magic.snowGlow.material.uniforms.pixels.value=pixels
+      const spiralProgress=T.MathUtils.smoothstep(reveal,.18,.86)
+      magic.spiral.visible=spiralProgress>.001 && spiralProgress<.999
+      magic.spiralMaterial.uniforms.progress.value=spiralProgress
+      magic.spiralMaterial.uniforms.alpha.value=Math.sin(Math.min(1,spiralProgress)*Math.PI)*1.25
+      magic.spiralMaterial.uniforms.time.value=time
+      magic.spiralMaterial.uniforms.pixels.value=pixels
+      body.visible=floating<.98 && reveal>.005
       const size=Math.max(.001,1-floating)
-      body.scale.setScalar(size)
-      body.position.y=(1-size)*-.45
+      const widthScale=.28+.72*grow
+      body.scale.set(size*widthScale,size*Math.max(.001,grow),size*widthScale)
+      body.position.y=(1-size)*-.45+startY*(1-grow)
+      needleMaterial.opacity=foliageReveal
+      wood.opacity=branchWood.opacity=foliageReveal
+      for(const material of bulbs.materials)material.opacity=lightReveal
+      for(const material of jewelry.materials)material.opacity=ornamentReveal
+      topper.material.opacity=starReveal
       dissolve.value=T.MathUtils.smoothstep(spread,.04,.61)
       foliage.visible=dissolve.value<1
       const crownWidth=1+.21*dissolve.value
@@ -449,12 +572,15 @@ export function makeTree(lite, config) {
       if(body.visible)jewelry.frame(spread,burstWidth)
       topper.mesh.rotation.y=reduce?.07:Math.sin(time*.54)*.7
       topper.mesh.rotation.z=reduce?.04:Math.sin(time*.61)*.085
-      topper.group.scale.setScalar(1+audio*.19)
-      topper.lamp.intensity=3+audio*12
+      topper.group.scale.setScalar(starReveal*(1+audio*.19))
+      topper.lamp.intensity=starReveal*(3+audio*12)
       for(const points of [particles,bulbs.points,topper.glow]) {
         const u=points.material.uniforms
         u.time.value=time;u.pixels.value=pixels;u.audio.value=audio
       }
+      particles.material.uniforms.reveal.value=lightReveal
+      bulbs.points.material.uniforms.reveal.value=lightReveal
+      topper.glow.material.uniforms.reveal.value=starReveal
       const u=particles.material.uniforms
       u.spread.value=spread;u.floating.value=floating;u.burstWidth.value=burstWidth
     },

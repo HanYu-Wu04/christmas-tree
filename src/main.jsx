@@ -415,6 +415,7 @@ function App() {
   const [giftNote, setGiftNote] = useState(false);
   const view = useRef(null),
     world = useRef(null),
+    revealRequested = useRef(false),
     hand = useRef(emptyHand),
     audio = useRef(0),
     photoUrls = useRef(new Set()),
@@ -427,10 +428,6 @@ function App() {
   ];
   const sceneSettings = useRef(null);
   sceneSettings.current = { settings, photos, mode };
-
-  useEffect(() => {
-    loadScene().catch(() => {});
-  }, []);
 
   useEffect(() => {
     fetch(import.meta.env.BASE_URL + "image/captions.json?t=" + Date.now(), {
@@ -485,7 +482,6 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!revealing) return;
     let cancelled = false;
     loadScene()
       .then(({ createWorld }) => {
@@ -507,6 +503,7 @@ function App() {
         world.current.photos(latest.photos);
         world.current.setMode(latest.mode);
         world.current.setBurst(burstMode);
+        if (revealRequested.current) world.current.startReveal();
       })
       .catch((error) => {
         if (cancelled) return;
@@ -518,7 +515,7 @@ function App() {
       world.current?.dispose();
       world.current = null;
     };
-  }, [revealing]);
+  }, []);
   useEffect(() => {
     world.current?.config(settings);
   }, [settings]);
@@ -678,6 +675,11 @@ function App() {
     setAutoMode(false);
     setGallerySession(false);
     world.current?.stopGallery();
+  }
+  function beginReveal() {
+    revealRequested.current = true;
+    setRevealing(true);
+    world.current?.startReveal();
   }
   return (
     <div
@@ -922,7 +924,7 @@ function App() {
         <Intro
           blocked={sound.blocked}
           onUnlock={sound.unlock}
-          onReveal={() => setRevealing(true)}
+          onReveal={beginReveal}
           onFinish={() => setIntro(false)}
         />
       )}
