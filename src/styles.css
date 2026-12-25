@@ -48,6 +48,11 @@ button svg{flex:none}
 .icon-button{height:39px;width:39px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:#0b1c29c9;color:#efd9b4;transition:background .2s,border-color .2s}
 .icon-button:hover,.dock button:hover,.help-button:hover{border-color:#f0c99280;background:#213643}
 .music-toggle{pointer-events:auto;backdrop-filter:blur(14px)}
+.music-controls{display:flex;align-items:center;gap:4px;padding:3px;border:1px solid var(--line);border-radius:100px;background:#0b1c29b5;backdrop-filter:blur(14px);pointer-events:auto}
+.music-controls .icon-button{height:32px;width:32px;border:0;background:transparent}
+.music-controls .icon-button:hover{background:#213643}
+.track-step{display:grid;place-items:center;width:30px;height:30px;flex:none;border:1px solid var(--line);border-radius:7px;background:#132634;color:#efd9b4}
+.track-step:hover{border-color:#f0c99280;background:#213643}
 .hero{position:absolute;z-index:1;top:calc(max(23px,env(safe-area-inset-top)) + 57px);left:max(35px,env(safe-area-inset-left));pointer-events:none}
 .hero-copy{width:max-content;max-width:min(44vw,360px)}
 .hero h1{margin:0;color:#fff2db;font:500 clamp(34px,3.4vw,50px)/1 var(--serif);letter-spacing:-.03em;white-space:nowrap;text-shadow:0 3px 18px #04101d,0 0 20px #d3ba8540}
@@ -117,7 +122,7 @@ button svg{flex:none}
 .panel-section h3{margin:0 0 10px;font-size:14px;color:#f4d9aa;font-weight:600}
 .track{display:flex;align-items:center;gap:11px;margin:0 0 10px;padding:9px;background:#0614228f;border:1px solid #bfe0dc21;border-radius:9px}
 .track-play{display:grid;place-items:center;width:38px;height:38px;flex:none;border:1px solid #d9b27980;border-radius:8px;color:#fbe0af;background:#3b3429}
-.track-meta{display:grid;gap:4px;min-width:0}
+.track-meta{display:grid;gap:4px;min-width:0;flex:1}
 .track-meta span{font-size:10px;color:var(--soft)}
 .track-meta strong{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
 .secondary,.primary{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:37px;padding:7px 11px;border:1px solid #a4c6ce42;border-radius:7px;color:#ebefe5;background:#172e3d;font-size:12px}

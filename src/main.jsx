@@ -14,19 +14,15 @@ import {
   Pause,
   Play,
   Settings2,
+  SkipBack,
+  SkipForward,
   Sparkles,
   Trash2,
   TreePine,
   Upload,
   X,
 } from "lucide-react";
-import {
-  dateCountdown,
-  defaultPhotos,
-  localRead,
-  localWrite,
-  photoStorage,
-} from "./data";
+import { defaultPhotos, localRead, localWrite, photoStorage } from "./data";
 import { defaultTrack, useSound } from "./sound";
 import { HandController } from "./hand";
 import { Intro } from "./intro";
@@ -47,32 +43,6 @@ const emptyHand = { x: 0.5, y: 0.5, present: false, gesture: "idle" };
 const storageKeys = { removed: "ct_removed_defaults" };
 let sceneModule;
 const loadScene = () => (sceneModule ??= import("./scene"));
-
-function Countdown() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  const { festive, values } = dateCountdown(now);
-  return (
-    <div className="countdown" aria-label="圣诞倒计时">
-      <div className="countdown-label">
-        <span />
-        {festive ? "今天是圣诞节" : "距离圣诞节"}
-        <span />
-      </div>
-      <div className="countdown-digits">
-        {values.map((value, index) => (
-          <div className="countdown-unit" key={index}>
-            <strong>{String(value).padStart(2, "0")}</strong>
-            <span>{["天", "时", "分", "秒"][index]}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function FileButton({ accept, multiple, onFiles, children, className = "" }) {
   const input = useRef(null);
@@ -153,9 +123,31 @@ function Settings({ settings, setSettings, mode, setMode, sound }) {
             {sound.playing ? <Pause size={17} /> : <Play size={17} />}
           </button>
           <div className="track-meta">
-            <span>当前曲目</span>
+            <span>
+              当前曲目 · {sound.index + 1} / {sound.count}
+            </span>
             <strong title={sound.title}>{sound.title}</strong>
           </div>
+          <button
+            type="button"
+            className="track-step"
+            data-sound-toggle
+            aria-label="上一首"
+            title="上一首"
+            onClick={sound.previous}
+          >
+            <SkipBack size={15} />
+          </button>
+          <button
+            type="button"
+            className="track-step"
+            data-sound-toggle
+            aria-label="下一首"
+            title="下一首"
+            onClick={sound.next}
+          >
+            <SkipForward size={15} />
+          </button>
         </div>
         {sound.failed && (
           <p className="notice" role="status">
@@ -715,18 +707,13 @@ function App() {
         src={defaultTrack}
         crossOrigin="anonymous"
         preload="auto"
-        loop
       />
       <div className="world" ref={view} />
       {revealing && (
         <>
           <div className="scene-shade" aria-hidden="true" />
           {!intro && !uiReady && !cinemaDone && (
-            <button
-              type="button"
-              className="cinema-skip"
-              onClick={skipCinema}
-            >
+            <button type="button" className="cinema-skip" onClick={skipCinema}>
               跳过镜头 <ChevronRight size={15} />
             </button>
           )}
@@ -747,17 +734,43 @@ function App() {
                 </span>
                 {lite && <small>LITE</small>}
               </button>
-              <button
-                type="button"
-                className="icon-button music-toggle"
-                data-sound-toggle
-                aria-label={sound.playing ? "暂停音乐" : "播放音乐"}
-                title={sound.playing ? "暂停音乐" : "播放音乐"}
-                onClick={sound.toggle}
-                aria-pressed={sound.playing}
+              <div
+                className="music-controls"
+                role="group"
+                aria-label="音乐播放控制"
               >
-                {sound.playing ? <Pause size={17} /> : <Music2 size={19} />}
-              </button>
+                <button
+                  type="button"
+                  className="icon-button music-toggle"
+                  data-sound-toggle
+                  aria-label="上一首"
+                  title="上一首"
+                  onClick={sound.previous}
+                >
+                  <SkipBack size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button music-toggle"
+                  data-sound-toggle
+                  aria-label={sound.playing ? "暂停音乐" : "播放音乐"}
+                  title={sound.title}
+                  onClick={sound.toggle}
+                  aria-pressed={sound.playing}
+                >
+                  {sound.playing ? <Pause size={16} /> : <Play size={16} />}
+                </button>
+                <button
+                  type="button"
+                  className="icon-button music-toggle"
+                  data-sound-toggle
+                  aria-label="下一首"
+                  title="下一首"
+                  onClick={sound.next}
+                >
+                  <SkipForward size={15} />
+                </button>
+              </div>
             </div>
           </header>
           <main className="hero">
@@ -766,9 +779,6 @@ function App() {
                 圣诞快乐<em> 林海玲</em>
               </h1>
               <p className="hero-wish">愿我化作星光，陪伴在你身旁。</p>
-              <div className="hero-actions">
-                <Countdown />
-              </div>
             </div>
           </main>
           <nav className="dock" aria-label="场景工具">
@@ -858,8 +868,61 @@ function App() {
                   </button>
                   <Gift size={25} aria-hidden="true" />
                   <p>
-                    宝宝，我爱你。谢谢你看到了最后，祝你圣诞快乐！也希望新的一年我们可以一起留下更多更多美好的回忆。爱你嘻嘻。凭借这封信可以找份圣诞礼物，不过得等你回来的时候才能给你，谁叫你不在我身边
-                    😠
+                    亲爱的林海玲 谢谢你看到最后
+                    其实从我当初第一次见到你我就觉得你很可爱了
+                    第一次加你微信后跟你打招呼后你睡着了没回我我还以为你不想理我呢
+                    搞得我特别伤心 想着我有那么差吗 连回都不想回我
+                    到后来你约我出去玩 我真的特别开心
+                    这是我第一次跟一个女生一起出去玩
+                    一直担心我在路上能不能让气氛活跃点
+                    不能让我们两都在那尴尬的坐着 在路上我们真的聊了很多
+                    从小时候聊到现在
+                    这是我第一次感觉有人特别能共情我跟我经历特别像
+                    也是我第一次感觉跟女生聊天感觉很舒服 不尴尬
+                    或许从这个时候我就有点喜欢上你了吧
+                    在动物园里面也跟你逛的特别开心
+                    就算回家了也还是在想着跟你在一起的点点滴滴
+                    到后来我们又经历了很多 去密室逃脱 天天腻在一起
+                    每天陪着你写作业 一起吃好吃的
+                    每次你没回我消息的时候我都会想你是不是觉得我烦了 不想理我了
+                    可是又忍不住给你发消息 看到你回消息了我又会特别开心
+                    从这一刻我就知道我喜欢上你了 再到后来一起去Santa Monica
+                    Beach 我发现我好像渐渐的离不开你了
+                    在海滩上看着夕阳和你的背影我就想着我不想再以朋友或者暧昧的关系跟你相处了
+                    所以就在晚上跟你表白了 虽然你给我拒绝了 真的很伤心
+                    回家也哭了很久 后来就想着跟你好好告个别 给你买了束花
+                    这也是我第一次给女生送花 想着跟你去round
+                    1之后我们就不要再见了 所以在round 1
+                    虽然跟你玩的很开心可是我看着你背影的时候却一直在想着晚上的时候要怎么告别
+                    到后面你跟我说你决定了要告诉我一些事
+                    其实那个时候我就有预感你要说跟我要在一起 可是我快要走了
+                    我也不知道到底应不应该要跟你在一起
+                    我又想跟你在一起可是又想着跟你在一起之后我就要走了
+                    不能好好的照顾你 这样真的好吗 到后面我们真的在一起了
+                    对我来说就跟梦一样 回家了还兴奋了很久 你知道吗林海玲
+                    我真的特别特别爱你 在这之后我也差不多就离开了LA
+                    从那之后我们每天都打电话 跟你打电话的时候即使我们什么都不做
+                    每天就打打王者我也特别的开心 然后你就飞过来找我了
+                    我真的特别开心 虽然那几天我们什么都没干 每天就吃了睡睡了吃
+                    可是跟你在一起不管做什么我都愿意 到后来你回LA了 我想多见见你
+                    这样你就不会每天跟我闹脾气了 然后就每个月都回去找你
+                    跟你一起去了更多地方吃了更多东西 第一次收到你送我的花
+                    第一次收到了你送给我的礼物 第一次带你去disney玩
+                    第一次带你见了我爸妈 第一次带你跟我妹出去玩
+                    第一次给你过了生日
+                    这些点点滴滴真的让我觉得我是世界上最幸福的男人
+                    再到后来我过生日回来找你 我带你见了我的朋友
+                    我们一起去做了squishy 一起去了Little Tokyo 和The Broad
+                    又一起给我过了生日 你知道吗宝宝我真的特别特别感谢你
+                    如果没有你的话我想我的生活会特别的无聊吧
+                    每天上班下班吃饭刷抖音洗澡睡觉
+                    连我的生日我估计也不会回家就在Fremont这边自己一个人过了
+                    你真的让我变得开朗了很多 给我的生活带来了很多乐趣和活力
+                    我真的特别特别谢谢你宝宝 其实写这些的时候我也很不争气的哭了
+                    我也不知道为什么 可能是太幸福了吧
+                    希望以后我们能一直一直在一起 一起吃更多好吃的
+                    一起去更多好玩的地方 一起留下更多美好的回忆
+                    真的特别谢谢你出现在了我的生活也谢谢你读到最后 爱你宝宝
                   </p>
                   <div className="gift-letter-sign">Merry Christmas</div>
                 </article>

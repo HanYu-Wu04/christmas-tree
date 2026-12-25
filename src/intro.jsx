@@ -2,13 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowRight,
-  ChevronRight,
   Snowflake,
-  VolumeX,
 } from "lucide-react";
 import { random } from "./random";
 
-export function Intro({ blocked, onUnlock, onReveal, onFinish }) {
+export function Intro({ onUnlock, onReveal, onFinish }) {
   const canvasRef = useRef(null);
   const [ready, setReady] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -153,15 +151,6 @@ export function Intro({ blocked, onUnlock, onReveal, onFinish }) {
       }}
     >
       <canvas ref={canvasRef} aria-hidden="true" />
-      <button
-        className="intro-skip"
-        onClick={(event) => {
-          event.stopPropagation();
-          finish(true);
-        }}
-      >
-        跳过 <ChevronRight size={15} />
-      </button>
       <div className="intro-copy">
         <Snowflake
           className="intro-flake"
@@ -185,10 +174,7 @@ export function Intro({ blocked, onUnlock, onReveal, onFinish }) {
               finish();
             }}
           >
-            {blocked && <VolumeX size={17} />}
-            {blocked
-              ? "点击任意处进入并开启音乐"
-              : "进入璀璨圣诞树"}
+            进入璀璨圣诞树
             <ArrowRight size={16} />
           </button>
         )}
